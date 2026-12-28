@@ -1,20 +1,22 @@
-#  Pyrogram - Telegram MTProto API Client Library for Python
+#  Kurigram - Telegram MTProto API Client Library for Python
+#
 #  Copyright (C) 2017-present Dan <https://github.com/delivrance>
+#  Copyright (C) 2024-present KurimuzonAkuma <https://github.com/KurimuzonAkuma>
 #
-#  This file is part of Pyrogram.
+#  This file is part of Kurigram.
 #
-#  Pyrogram is free software: you can redistribute it and/or modify
+#  Kurigram is free software: you can redistribute it and/or modify
 #  it under the terms of the GNU Lesser General Public License as published
 #  by the Free Software Foundation, either version 3 of the License, or
 #  (at your option) any later version.
 #
-#  Pyrogram is distributed in the hope that it will be useful,
+#  Kurigram is distributed in the hope that it will be useful,
 #  but WITHOUT ANY WARRANTY; without even the implied warranty of
-#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 #  GNU Lesser General Public License for more details.
 #
 #  You should have received a copy of the GNU Lesser General Public License
-#  along with Pyrogram.  If not, see <http://www.gnu.org/licenses/>.
+#  along with Kurigram. If not, see <https://www.gnu.org/licenses/>.
 
 from __future__ import annotations as _annotations
 
@@ -34,8 +36,6 @@ def get_input_media_from_file_id(
     has_spoiler: bool | None = None,
     video_cover: raw.types.InputPhoto | None = None,
     video_start_timestamp: int | None = None,
-    live_photo: bool | None = None,
-    live_photo_video_file_id: str | None = None,
 ) -> raw.types.InputMediaPhoto | raw.types.InputMediaDocument:
     try:
         decoded = FileId.decode(file_id)
@@ -64,15 +64,6 @@ def get_input_media_from_file_id(
             ),
             spoiler=has_spoiler,
             ttl_seconds=ttl_seconds,
-            live_photo=live_photo,
-            video=get_input_media_from_file_id(
-                live_photo_video_file_id,
-                expected_file_type=FileType.VIDEO,
-                has_spoiler=has_spoiler,
-                live_photo=live_photo,
-            )
-            if live_photo
-            else None,
         )
 
     if file_type in DOCUMENT_TYPES:

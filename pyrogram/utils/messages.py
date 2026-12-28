@@ -1,44 +1,123 @@
-#  Pyrogram - Telegram MTProto API Client Library for Python
+#  Kurigram - Telegram MTProto API Client Library for Python
+#
 #  Copyright (C) 2017-present Dan <https://github.com/delivrance>
+#  Copyright (C) 2024-present KurimuzonAkuma <https://github.com/KurimuzonAkuma>
 #
-#  This file is part of Pyrogram.
+#  This file is part of Kurigram.
 #
-#  Pyrogram is free software: you can redistribute it and/or modify
+#  Kurigram is free software: you can redistribute it and/or modify
 #  it under the terms of the GNU Lesser General Public License as published
 #  by the Free Software Foundation, either version 3 of the License, or
 #  (at your option) any later version.
 #
-#  Pyrogram is distributed in the hope that it will be useful,
+#  Kurigram is distributed in the hope that it will be useful,
 #  but WITHOUT ANY WARRANTY; without even the implied warranty of
-#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 #  GNU Lesser General Public License for more details.
 #
 #  You should have received a copy of the GNU Lesser General Public License
-#  along with Pyrogram.  If not, see <http://www.gnu.org/licenses/>.
+#  along with Kurigram. If not, see <https://www.gnu.org/licenses/>.
 
 from __future__ import annotations as _annotations
 
+import logging
+
 import pyrogram
 from pyrogram import enums, raw, types
+from pyrogram.errors import ChannelInvalid, ChannelPrivate, MessageIdsEmpty
 
 from .peers import get_channel_id, get_peer_id, get_raw_peer_id
 from .text import parse_text_entities
 
+log = logging.getLogger(__name__)
+
+
+async def _fetch_reply(
+    client: pyrogram.Client,
+    *,
+    reply_header: raw.types.MessageReplyHeader,
+    chat_id: int,
+    replies: int,
+) -> types.Message | None:
+    reply_chat_id = (
+        get_peer_id(reply_header.reply_to_peer_id) if reply_header.reply_to_peer_id else chat_id
+    )
+
+    try:
+        return await client.get_messages(
+            chat_id=reply_chat_id,
+            message_ids=reply_header.reply_to_msg_id,
+            replies=replies - 1,
+        )
+    # A reply in a chat the user cannot read leaves only that message without it,
+    #  as `Message._parse` does for a single message.
+    except (ChannelPrivate, ChannelInvalid, MessageIdsEmpty) as e:
+        log.debug(
+            "Reply %s in chat %s not fetched: %s",
+            reply_header.reply_to_msg_id,
+            reply_chat_id,
+            e,
+        )
+
+        return None
+
+
+async def _fetch_replies(
+    client: pyrogram.Client,
+    *,
+    messages_with_replies: dict[int, raw.types.MessageReplyHeader],
+    chat_id: int,
+    replies: int,
+) -> dict[int, types.Message | None]:
+    if not messages_with_replies:
+        return {}
+
+    is_all_replies_in_same_chat = not any(
+        reply_header.reply_to_peer_id for reply_header in messages_with_replies.values()
+    )
+
+    if is_all_replies_in_same_chat:
+        fetched_replies = await client.get_messages(
+            chat_id=chat_id,
+            message_ids=list(messages_with_replies.keys()),
+            reply=True,
+            replies=replies - 1,
+        )
+
+        replies_by_id = {reply.id: reply for reply in fetched_replies}
+
+        return {
+            message_id: replies_by_id[reply_header.reply_to_msg_id]
+            for message_id, reply_header in messages_with_replies.items()
+            if reply_header.reply_to_msg_id in replies_by_id
+        }
+
+    return {
+        message_id: await _fetch_reply(
+            client=client,
+            reply_header=reply_header,
+            chat_id=chat_id,
+            replies=replies,
+        )
+        for message_id, reply_header in messages_with_replies.items()
+    }
+
 
 async def parse_messages(
     client: pyrogram.Client,
-    messages: raw.base.messages.Messages | raw.base.Updates,
+    messages: raw.base.messages.Messages | raw.types.feed.FeedMessages | raw.base.Updates,
     replies: int = 1,
 ) -> list[types.Message]:
-    users = {i.id: i for i in getattr(messages, "users", [])}
-    chats = {i.id: i for i in getattr(messages, "chats", [])}
-    topics = {i.id: i for i in getattr(messages, "topics", [])}
+    users = {i.id: i for i in getattr(messages, "users", None) or []}
+    chats = {i.id: i for i in getattr(messages, "chats", None) or []}
+    topics = {i.id: i for i in getattr(messages, "topics", None) or []}
 
     parsed_messages = []
 
     if isinstance(
         messages,
         (
+            raw.types.feed.FeedMessages,
             raw.types.messages.ChannelMessages,
             raw.types.messages.Messages,
             raw.types.messages.MessagesNotModified,
@@ -68,53 +147,35 @@ async def parse_messages(
                 if isinstance(m, raw.types.MessageEmpty):
                     continue
 
-                if m.reply_to and isinstance(m.reply_to, raw.types.MessageReplyHeader):
+                if (
+                    isinstance(m.reply_to, raw.types.MessageReplyHeader)
+                    and m.reply_to.reply_to_msg_id is not None
+                ):
                     messages_with_replies[m.id] = m.reply_to
 
                 if m.reply_to and isinstance(m.reply_to, raw.types.MessageReplyStoryHeader):
                     messages_with_story_replies[m.id] = m.reply_to
 
-            if messages_with_replies:
-                # We need a chat id, but some messages might be empty (no chat attribute available)
-                # Scan until we find a message with a chat available (there must be one, because we are fetching replies)
-                chat_id = next(
-                    (m.chat.id for m in parsed_messages if m.chat and m.chat.id is not None),
-                    0,
-                )
+            # We need a chat id, but some messages might be empty (no chat attribute available)
+            #  Scan until we find a message with a chat available; only a fetched reply needs it
+            chat_id = next(
+                (
+                    message.chat.id
+                    for message in parsed_messages
+                    if message.chat and message.chat.id is not None
+                ),
+                0,
+            )
 
-                is_all_replies_in_same_chat = not any(
-                    m.reply_to_peer_id for m in messages_with_replies.values()
-                )
-                reply_messages: list[types.Message] = []
+            reply_messages = await _fetch_replies(
+                client=client,
+                messages_with_replies=messages_with_replies,
+                chat_id=chat_id,
+                replies=replies,
+            )
 
-                if is_all_replies_in_same_chat:
-                    reply_messages = await client.get_messages(
-                        chat_id=chat_id,
-                        message_ids=list(messages_with_replies.keys()),
-                        reply=True,
-                        replies=replies - 1,
-                    )
-                else:
-                    for reply_header in messages_with_replies.values():
-                        reply_messages.append(
-                            await client.get_messages(
-                                chat_id=get_peer_id(reply_header.reply_to_peer_id)
-                                if getattr(reply_header, "reply_to_peer_id", None)
-                                else chat_id,
-                                message_ids=reply_header.reply_to_msg_id,
-                                replies=replies - 1,
-                            )
-                        )
-
-                for message in parsed_messages:
-                    reply_to = messages_with_replies.get(message.id, None)
-
-                    if not reply_to:
-                        continue
-
-                    for reply in reply_messages:
-                        if reply.id == reply_to.reply_to_msg_id:
-                            message.reply_to_message = reply
+            for message in parsed_messages:
+                message.reply_to_message = reply_messages.get(message.id)
     else:
         for u in getattr(messages, "updates", []):
             if isinstance(
@@ -200,8 +261,14 @@ async def get_reply_to(
         if reply_parameters.message_id:
             message = None
             entities = None
+            quote_rich = None
 
-            if reply_parameters.quote:
+            if reply_parameters.quote_rich_texts:
+                quote_rich = [
+                    await types.RichText._write(client, text)
+                    for text in reply_parameters.quote_rich_texts
+                ]
+            elif reply_parameters.quote:
                 message, entities = (
                     await parse_text_entities(
                         client,
@@ -217,6 +284,7 @@ async def get_reply_to(
                 reply_to_peer_id=await client.resolve_peer(reply_parameters.chat_id),
                 quote_text=message,
                 quote_entities=entities,
+                quote_rich=quote_rich,
                 quote_offset=reply_parameters.quote_position,
                 monoforum_peer_id=await client.resolve_peer(direct_messages_topic_id),
                 todo_item_id=reply_parameters.checklist_task_id,

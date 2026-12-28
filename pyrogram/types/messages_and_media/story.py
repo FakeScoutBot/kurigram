@@ -1,20 +1,22 @@
-#  Pyrogram - Telegram MTProto API Client Library for Python
+#  Kurigram - Telegram MTProto API Client Library for Python
+#
 #  Copyright (C) 2017-present Dan <https://github.com/delivrance>
+#  Copyright (C) 2024-present KurimuzonAkuma <https://github.com/KurimuzonAkuma>
 #
-#  This file is part of Pyrogram.
+#  This file is part of Kurigram.
 #
-#  Pyrogram is free software: you can redistribute it and/or modify
+#  Kurigram is free software: you can redistribute it and/or modify
 #  it under the terms of the GNU Lesser General Public License as published
 #  by the Free Software Foundation, either version 3 of the License, or
 #  (at your option) any later version.
 #
-#  Pyrogram is distributed in the hope that it will be useful,
+#  Kurigram is distributed in the hope that it will be useful,
 #  but WITHOUT ANY WARRANTY; without even the implied warranty of
-#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 #  GNU Lesser General Public License for more details.
 #
 #  You should have received a copy of the GNU Lesser General Public License
-#  along with Pyrogram.  If not, see <http://www.gnu.org/licenses/>.
+#  along with Kurigram. If not, see <https://www.gnu.org/licenses/>.
 
 from __future__ import annotations as _annotations
 
@@ -393,7 +395,7 @@ class Story(Object, Update):
             forwards = getattr(story.views, "forwards_count", None)
             reactions = [
                 types.Reaction._parse_count(client, reaction)
-                for reaction in getattr(story.views, "reactions", [])
+                for reaction in getattr(story.views, "reactions", None) or []
             ] or None
             reactions_count = getattr(story.views, "reactions_count", None)
 
@@ -415,7 +417,7 @@ class Story(Object, Update):
                     client,
                     doc,
                     video_attributes,
-                    alternative_videos=getattr(story.media, "alt_documents", []),
+                    alternative_videos=getattr(story.media, "alt_documents", None) or [],
                 )
                 media_type = enums.MessageMediaType.VIDEO
             else:
@@ -504,7 +506,7 @@ class Story(Object, Update):
             media_areas=types.List(
                 [
                     await types.MediaArea._parse(client, area, chats)
-                    for area in getattr(story, "media_areas", [])
+                    for area in getattr(story, "media_areas", None) or []
                 ]
             )
             or None,
@@ -2235,12 +2237,13 @@ class Story(Object, Update):
         Returns:
             ``str`` | ``BytesIO`` | ``None``: On success, the absolute path of the downloaded file is returned,
             otherwise, in case ``in_memory=True``, a binary file-like object with its attribute ".name" set is returned.
-            In case the download failed or was deliberately stopped with
+            In case the download was deliberately stopped with
             :meth:`~pyrogram.Client.stop_transmission`, None is returned.
 
         Raises:
             RPCError: In case of a Telegram RPC error.
             ``ValueError``: If the message doesn't contain any downloadable media
+            IncompleteDownload: if fewer bytes arrive than the media is known to have. No partial file is kept.
         """
         # A story is a single media, so the list-returning paid-media path never fires.
         return cast(

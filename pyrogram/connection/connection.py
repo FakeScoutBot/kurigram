@@ -1,20 +1,22 @@
-#  Pyrogram - Telegram MTProto API Client Library for Python
+#  Kurigram - Telegram MTProto API Client Library for Python
+#
 #  Copyright (C) 2017-present Dan <https://github.com/delivrance>
+#  Copyright (C) 2024-present KurimuzonAkuma <https://github.com/KurimuzonAkuma>
 #
-#  This file is part of Pyrogram.
+#  This file is part of Kurigram.
 #
-#  Pyrogram is free software: you can redistribute it and/or modify
+#  Kurigram is free software: you can redistribute it and/or modify
 #  it under the terms of the GNU Lesser General Public License as published
 #  by the Free Software Foundation, either version 3 of the License, or
 #  (at your option) any later version.
 #
-#  Pyrogram is distributed in the hope that it will be useful,
+#  Kurigram is distributed in the hope that it will be useful,
 #  but WITHOUT ANY WARRANTY; without even the implied warranty of
-#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 #  GNU Lesser General Public License for more details.
 #
 #  You should have received a copy of the GNU Lesser General Public License
-#  along with Pyrogram.  If not, see <http://www.gnu.org/licenses/>.
+#  along with Kurigram. If not, see <https://www.gnu.org/licenses/>.
 
 from __future__ import annotations as _annotations
 
@@ -46,11 +48,15 @@ def transport_class_for(proxy: Proxy | None, *, default: type[TCP] = TCPAbridged
     return default
 
 
-def _protocol_dc_id(dc_id: int, *, test_mode: bool, media: bool) -> int:
+def protocol_dc_id(
+    dc_id: int,
+    *,
+    test_mode: bool,
+    media: bool,
+) -> int:
     # Mirrors tdesktop's `SessionPrivate::getProtocolDcId()`: the media cluster
-    #  is the negated dc id, test-mode servers get the shift above. Only the WEB
-    #  proxy scheme embeds this, in the obfuscated2 nonce; the other transports
-    #  address the DC by IP and never see it.
+    #  is the negated dc id, test-mode servers get the shift above. Both the
+    #  obfuscated2 proxy header and `p_q_inner_data_dc` use this value.
     #  https://github.com/telegramdesktop/tdesktop/blob/23dff657fc857c3223fa20472aa8614b9ab2c7eb/Telegram/SourceFiles/mtproto/session_private.cpp#L253-L265
     protocol_dc_id = dc_id + (_TEST_MODE_DC_ID_SHIFT if test_mode else 0)
 
@@ -91,7 +97,11 @@ class Connection:
             )
 
         self.protocol: TCP | None = None
-        self._protocol_dc_id = _protocol_dc_id(dc_id, test_mode=test_mode, media=media)
+        self._protocol_dc_id = protocol_dc_id(
+            dc_id,
+            test_mode=test_mode,
+            media=media,
+        )
 
     async def connect(self) -> None:
         for _ in range(Connection.MAX_CONNECTION_ATTEMPTS):

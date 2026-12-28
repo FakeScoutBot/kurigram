@@ -1,20 +1,22 @@
-#  Pyrogram - Telegram MTProto API Client Library for Python
+#  Kurigram - Telegram MTProto API Client Library for Python
+#
 #  Copyright (C) 2017-present Dan <https://github.com/delivrance>
+#  Copyright (C) 2024-present KurimuzonAkuma <https://github.com/KurimuzonAkuma>
 #
-#  This file is part of Pyrogram.
+#  This file is part of Kurigram.
 #
-#  Pyrogram is free software: you can redistribute it and/or modify
+#  Kurigram is free software: you can redistribute it and/or modify
 #  it under the terms of the GNU Lesser General Public License as published
 #  by the Free Software Foundation, either version 3 of the License, or
 #  (at your option) any later version.
 #
-#  Pyrogram is distributed in the hope that it will be useful,
+#  Kurigram is distributed in the hope that it will be useful,
 #  but WITHOUT ANY WARRANTY; without even the implied warranty of
-#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 #  GNU Lesser General Public License for more details.
 #
 #  You should have received a copy of the GNU Lesser General Public License
-#  along with Pyrogram.  If not, see <http://www.gnu.org/licenses/>.
+#  along with Kurigram. If not, see <https://www.gnu.org/licenses/>.
 
 from __future__ import annotations as _annotations
 
@@ -51,6 +53,9 @@ class MsgFactory:
 
             return base_msg_id
 
+    def reset_message_identity(self) -> None:
+        self._last_msg_id: int = 0
+
     async def allocate_message_sequence(self, is_content_related: bool) -> int:
         async with self._seq_no_lock:
             seq_no = (self._content_related_messages_sent * 2) + (1 if is_content_related else 0)
@@ -66,4 +71,4 @@ class MsgFactory:
         is_content_related = not isinstance(body, (Ping, HttpWait, MsgsAck, MsgContainer))
         seq_no = await self.allocate_message_sequence(is_content_related)
 
-        return Message(body, msg_id, seq_no, len(body))
+        return Message(body, msg_id, seq_no)

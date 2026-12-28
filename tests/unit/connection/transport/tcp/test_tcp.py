@@ -1,20 +1,22 @@
-#  Pyrogram - Telegram MTProto API Client Library for Python
+#  Kurigram - Telegram MTProto API Client Library for Python
+#
 #  Copyright (C) 2017-present Dan <https://github.com/delivrance>
+#  Copyright (C) 2024-present KurimuzonAkuma <https://github.com/KurimuzonAkuma>
 #
-#  This file is part of Pyrogram.
+#  This file is part of Kurigram.
 #
-#  Pyrogram is free software: you can redistribute it and/or modify
+#  Kurigram is free software: you can redistribute it and/or modify
 #  it under the terms of the GNU Lesser General Public License as published
 #  by the Free Software Foundation, either version 3 of the License, or
 #  (at your option) any later version.
 #
-#  Pyrogram is distributed in the hope that it will be useful,
+#  Kurigram is distributed in the hope that it will be useful,
 #  but WITHOUT ANY WARRANTY; without even the implied warranty of
-#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 #  GNU Lesser General Public License for more details.
 #
 #  You should have received a copy of the GNU Lesser General Public License
-#  along with Pyrogram.  If not, see <http://www.gnu.org/licenses/>.
+#  along with Kurigram. If not, see <https://www.gnu.org/licenses/>.
 
 from __future__ import annotations as _annotations
 
@@ -23,6 +25,7 @@ import hashlib
 import hmac
 import time
 from typing import Final, NamedTuple, NoReturn
+from unittest.mock import AsyncMock, call
 
 import pytest
 
@@ -75,6 +78,31 @@ _TIMESTAMP_SIZE: Final[int] = 4
 
 # The intermediate framing opens with a little-endian length.
 _LENGTH_PREFIX_SIZE: Final[int] = 4
+
+
+async def test_recv_reads_only_the_remaining_bytes() -> None:
+    transport = TCP()
+    reader = AsyncMock(spec=asyncio.StreamReader)
+    transport.reader = reader
+    following = b"next"
+    reader.read.side_effect = [b"a", b"bc", b"def", following]
+
+    assert await transport.recv(0) == b""
+    packet = await transport.recv(6)
+    assert type(packet) is bytes
+    assert packet == b"abcdef"
+    assert await transport.recv(4) is following
+    assert reader.read.await_args_list == [call(6), call(5), call(3), call(4)]
+
+
+@pytest.mark.parametrize("end", [b"", OSError(), asyncio.TimeoutError()])
+async def test_recv_discards_incomplete_packets(end: bytes | Exception) -> None:
+    transport = TCP()
+    reader = AsyncMock(spec=asyncio.StreamReader)
+    transport.reader = reader
+    reader.read.side_effect = [b"abc", end]
+
+    assert await transport.recv(4) is None
 
 
 def _web_proxy(secret_hex: str = PLAIN_SECRET_HEX) -> WebProxy:

@@ -1,20 +1,22 @@
-#  Pyrogram - Telegram MTProto API Client Library for Python
+#  Kurigram - Telegram MTProto API Client Library for Python
+#
 #  Copyright (C) 2017-present Dan <https://github.com/delivrance>
+#  Copyright (C) 2024-present KurimuzonAkuma <https://github.com/KurimuzonAkuma>
 #
-#  This file is part of Pyrogram.
+#  This file is part of Kurigram.
 #
-#  Pyrogram is free software: you can redistribute it and/or modify
+#  Kurigram is free software: you can redistribute it and/or modify
 #  it under the terms of the GNU Lesser General Public License as published
 #  by the Free Software Foundation, either version 3 of the License, or
 #  (at your option) any later version.
 #
-#  Pyrogram is distributed in the hope that it will be useful,
+#  Kurigram is distributed in the hope that it will be useful,
 #  but WITHOUT ANY WARRANTY; without even the implied warranty of
-#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 #  GNU Lesser General Public License for more details.
 #
 #  You should have received a copy of the GNU Lesser General Public License
-#  along with Pyrogram.  If not, see <http://www.gnu.org/licenses/>.
+#  along with Kurigram. If not, see <https://www.gnu.org/licenses/>.
 
 from __future__ import annotations as _annotations
 
@@ -43,15 +45,18 @@ def kdf(auth_key: bytes, msg_key: bytes, outgoing: bool) -> tuple:
 def pack(
     message: Message, salt: int, session_id: bytes, auth_key: bytes, auth_key_id: bytes
 ) -> bytes:
-    data = Long(salt) + session_id + message.write()
-    padding = urandom(-(len(data) + 12) % 16 + 12)
+    prefix = Long(salt) + session_id
+    data = message.write()
+    padding = urandom(-(len(prefix) + len(data) + 12) % 16 + 12)
+    data = b"".join((prefix, data, padding))
 
     # 88 = 88 + 0 (outgoing message)
-    msg_key_large = sha256(auth_key[88 : 88 + 32] + data + padding).digest()
-    msg_key = msg_key_large[8:24]
+    digest = sha256(auth_key[88 : 88 + 32])
+    digest.update(data)
+    msg_key = digest.digest()[8:24]
     aes_key, aes_iv = kdf(auth_key, msg_key, True)
 
-    return auth_key_id + msg_key + aes.ige256_encrypt(data + padding, aes_key, aes_iv)
+    return auth_key_id + msg_key + aes.ige256_encrypt(data, aes_key, aes_iv)
 
 
 def unpack(b: BytesIO, session_id: bytes, auth_key: bytes, auth_key_id: bytes) -> Message:
@@ -59,8 +64,9 @@ def unpack(b: BytesIO, session_id: bytes, auth_key: bytes, auth_key_id: bytes) -
 
     msg_key = b.read(16)
     aes_key, aes_iv = kdf(auth_key, msg_key, False)
-    data = BytesIO(aes.ige256_decrypt(b.read(), aes_key, aes_iv))
-    data.read(8)  # Salt
+    plaintext = aes.ige256_decrypt(b.read(), aes_key, aes_iv)
+    data = BytesIO(plaintext)
+    data.seek(8)  # Salt
 
     # https://core.telegram.org/mtproto/security_guidelines#checking-session-id
     SecurityCheckMismatch.check(data.read(8) == session_id, "data.read(8) == session_id")
@@ -81,19 +87,16 @@ def unpack(b: BytesIO, session_id: bytes, auth_key: bytes, auth_key_id: bytes) -
 
     # https://core.telegram.org/mtproto/security_guidelines#checking-sha256-hash-value-of-msg-key
     # 96 = 88 + 8 (incoming message)
-    SecurityCheckMismatch.check(
-        msg_key == sha256(auth_key[96 : 96 + 32] + data.getvalue()).digest()[8:24],
-        "msg_key == sha256(auth_key[96:96 + 32] + data.getvalue()).digest()[8:24]",
-    )
+    digest = sha256(auth_key[96 : 96 + 32])
+    digest.update(plaintext)
+    SecurityCheckMismatch.check(msg_key == digest.digest()[8:24], "Invalid incoming msg_key")
 
     # https://core.telegram.org/mtproto/security_guidelines#checking-message-length
-    data.seek(
-        32
-    )  # Get to the payload, skip salt (8) + session_id (8) + msg_id (8) + seq_no (4) + length (4)
-    payload = data.read()
-    padding = payload[message.length :]
-    SecurityCheckMismatch.check(12 <= len(padding) <= 1024, "12 <= len(padding) <= 1024")
-    SecurityCheckMismatch.check(len(payload) % 4 == 0, "len(payload) % 4 == 0")
+    # Skip salt (8) + session_id (8) + msg_id (8) + seq_no (4) + length (4)
+    payload_size = len(plaintext) - 32
+    padding_size = len(plaintext) - data.tell()
+    SecurityCheckMismatch.check(12 <= padding_size <= 1024, "12 <= len(padding) <= 1024")
+    SecurityCheckMismatch.check(payload_size % 4 == 0, "len(payload) % 4 == 0")
 
     # https://core.telegram.org/mtproto/security_guidelines#checking-msg-id
     SecurityCheckMismatch.check(message.msg_id % 2 != 0, "message.msg_id % 2 != 0")

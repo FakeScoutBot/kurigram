@@ -1,20 +1,22 @@
-#  Pyrogram - Telegram MTProto API Client Library for Python
+#  Kurigram - Telegram MTProto API Client Library for Python
+#
 #  Copyright (C) 2017-present Dan <https://github.com/delivrance>
+#  Copyright (C) 2024-present KurimuzonAkuma <https://github.com/KurimuzonAkuma>
 #
-#  This file is part of Pyrogram.
+#  This file is part of Kurigram.
 #
-#  Pyrogram is free software: you can redistribute it and/or modify
+#  Kurigram is free software: you can redistribute it and/or modify
 #  it under the terms of the GNU Lesser General Public License as published
 #  by the Free Software Foundation, either version 3 of the License, or
 #  (at your option) any later version.
 #
-#  Pyrogram is distributed in the hope that it will be useful,
+#  Kurigram is distributed in the hope that it will be useful,
 #  but WITHOUT ANY WARRANTY; without even the implied warranty of
-#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 #  GNU Lesser General Public License for more details.
 #
 #  You should have received a copy of the GNU Lesser General Public License
-#  along with Pyrogram.  If not, see <http://www.gnu.org/licenses/>.
+#  along with Kurigram. If not, see <https://www.gnu.org/licenses/>.
 
 from __future__ import annotations as _annotations
 
@@ -23,7 +25,7 @@ from typing import TYPE_CHECKING
 import pyrogram
 from pyrogram import enums, raw, types, utils
 from pyrogram.errors import StickersetInvalid
-from pyrogram.file_id import FileId, FileType, FileUniqueId, FileUniqueType
+from pyrogram.file_id import FileId, FileType, FileUniqueId, FileUniqueType, ThumbnailSource
 
 from ..object import Object
 
@@ -75,8 +77,10 @@ class Sticker(Object):
         set_name (``str``, *optional*):
             Name of the sticker set to which the sticker belongs.
 
-        premium_animation (:obj:`~pyrogram.types.Animation`, *optional*):
+        premium_animation (:obj:`~pyrogram.types.Sticker`, *optional*):
             For premium regular stickers, premium animation for the sticker.
+            Its ``file_id`` can only be used to download the animation;
+            send the sticker itself with the sticker's own ``file_id``.
 
         mask_position (:obj:`~pyrogram.types.MaskPosition`, *optional*):
             For mask stickers, the position where the mask should be placed.
@@ -112,7 +116,7 @@ class Sticker(Object):
         date: datetime | None = None,
         emoji: str | None = None,
         set_name: str | None = None,
-        premium_animation: types.Animation | None = None,
+        premium_animation: types.Sticker | None = None,
         mask_position: types.MaskPosition | None = None,
         custom_emoji_id: str | None = None,
         needs_repainting: bool | None = None,
@@ -222,13 +226,20 @@ class Sticker(Object):
 
             main = videos[-1]
 
+            # The effect is a thumbnail of the sticker document. `FileId.encode()` keeps
+            #  `thumbnail_size` only for `PHOTO_TYPES`, so a `STICKER` id would fetch the sticker.
             premium_animation = Sticker(
                 file_id=FileId(
-                    file_type=FileType.STICKER,
+                    file_type=FileType.THUMBNAIL,
                     dc_id=sticker.dc_id,
                     media_id=sticker.id,
                     access_hash=sticker.access_hash,
                     file_reference=sticker.file_reference,
+                    thumbnail_file_type=FileType.THUMBNAIL,
+                    thumbnail_source=ThumbnailSource.THUMBNAIL,
+                    thumbnail_size=main.type,
+                    volume_id=0,
+                    local_id=0,
                 ).encode(),
                 file_unique_id=FileUniqueId(
                     file_unique_type=FileUniqueType.DOCUMENT, media_id=sticker.id

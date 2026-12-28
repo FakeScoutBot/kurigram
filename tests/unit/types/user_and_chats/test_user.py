@@ -1,20 +1,22 @@
-#  Pyrogram - Telegram MTProto API Client Library for Python
+#  Kurigram - Telegram MTProto API Client Library for Python
+#
 #  Copyright (C) 2017-present Dan <https://github.com/delivrance>
+#  Copyright (C) 2024-present KurimuzonAkuma <https://github.com/KurimuzonAkuma>
 #
-#  This file is part of Pyrogram.
+#  This file is part of Kurigram.
 #
-#  Pyrogram is free software: you can redistribute it and/or modify
+#  Kurigram is free software: you can redistribute it and/or modify
 #  it under the terms of the GNU Lesser General Public License as published
 #  by the Free Software Foundation, either version 3 of the License, or
 #  (at your option) any later version.
 #
-#  Pyrogram is distributed in the hope that it will be useful,
+#  Kurigram is distributed in the hope that it will be useful,
 #  but WITHOUT ANY WARRANTY; without even the implied warranty of
-#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 #  GNU Lesser General Public License for more details.
 #
 #  You should have received a copy of the GNU Lesser General Public License
-#  along with Pyrogram.  If not, see <http://www.gnu.org/licenses/>.
+#  along with Kurigram. If not, see <https://www.gnu.org/licenses/>.
 
 from __future__ import annotations as _annotations
 
@@ -24,8 +26,8 @@ from typing import Final, Protocol
 
 import pytest
 
-from pyrogram import enums
-from pyrogram.types.user_and_chats.user import Link
+from pyrogram import Client, enums, raw, types
+from pyrogram.types.user_and_chats.user import Link, User
 
 _URL: Final[str] = "https://example.com"
 _TEXT: Final[str] = "label"
@@ -74,3 +76,48 @@ def test_pickling_a_link_preserves_its_url_text_and_style(protocol: int) -> None
     round_tripped: Link = pickle.loads(pickle.dumps(_LINK, protocol))
 
     assert state(round_tripped) == state(_LINK)
+
+
+@pytest.mark.parametrize(
+    ("bot", "nochats", "expected"),
+    [
+        pytest.param(True, False, True, id="bot-allows-groups"),
+        pytest.param(True, True, False, id="bot-refuses-groups"),
+        pytest.param(False, False, None, id="not-a-bot"),
+    ],
+)
+async def test_can_join_groups_is_the_inverse_of_bot_nochats(
+    bot: bool,
+    nochats: bool,
+    expected: bool | None,
+) -> None:
+    raw_user = raw.types.User(
+        id=1,
+        first_name="x",
+        bot=bot,
+        bot_nochats=nochats,
+    )
+
+    user = await User._parse(Client("test", in_memory=True), raw_user)
+
+    assert user.can_join_groups is expected
+
+
+@pytest.mark.parametrize(
+    "bot_forum_sidebar",
+    [
+        pytest.param(True, id="sidebar"),
+        pytest.param(False, id="no-sidebar"),
+    ],
+)
+async def test_has_topic_sidebar_reads_the_forum_sidebar_flag(*, bot_forum_sidebar: bool) -> None:
+    raw_user = raw.types.User(
+        id=1,
+        first_name="Helper",
+        bot=True,
+        bot_forum_sidebar=bot_forum_sidebar,
+    )
+
+    user = await types.User._parse(None, raw_user)
+
+    assert user.has_topic_sidebar is bot_forum_sidebar
